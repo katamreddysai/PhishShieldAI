@@ -222,19 +222,20 @@ class URLAnalyzer:
             # WHOIS lookup
             domain_info = whois.whois(domain)
             
-            if domain_info.creation_date:
+            if domain_info and hasattr(domain_info, 'creation_date') and domain_info.creation_date:
                 creation_date = domain_info.creation_date
                 if isinstance(creation_date, list):
                     creation_date = creation_date[0]
                 
-                analysis['creation_date'] = creation_date.strftime('%Y-%m-%d') if creation_date else None
-                
-                if creation_date:
+                if creation_date and hasattr(creation_date, 'strftime'):
+                    analysis['creation_date'] = creation_date.strftime('%Y-%m-%d')
                     age = (datetime.now() - creation_date).days
                     analysis['domain_age_days'] = age
             
-            analysis['registrar'] = domain_info.registrar if hasattr(domain_info, 'registrar') else None
-            analysis['whois_privacy'] = 'privacy' in str(domain_info).lower()
+            if domain_info and hasattr(domain_info, 'registrar'):
+                analysis['registrar'] = str(domain_info.registrar) if domain_info.registrar else None
+            
+            analysis['whois_privacy'] = 'privacy' in str(domain_info).lower() if domain_info else False
             
         except Exception as e:
             analysis['whois_error'] = str(e)

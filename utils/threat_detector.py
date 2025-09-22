@@ -12,6 +12,7 @@ warnings.filterwarnings('ignore')
 
 from .url_analyzer import URLAnalyzer
 from .feature_extractor import FeatureExtractor
+from .postgresql_data_loader import PostgreSQLDataLoader
 from models.ml_models import PhishingMLModels
 from models.nlp_analyzer import NLPAnalyzer
 
@@ -21,10 +22,21 @@ class ThreatDetector:
     """
     
     def __init__(self):
+        # Initialize logging first
+        logging.basicConfig(level=logging.INFO)
+        self.logger = logging.getLogger(__name__)
+        
         self.url_analyzer = URLAnalyzer()
         self.feature_extractor = FeatureExtractor()
         self.ml_models = PhishingMLModels()
         self.nlp_analyzer = NLPAnalyzer()
+        
+        # Initialize PostgreSQL data loader
+        try:
+            self.data_loader = PostgreSQLDataLoader()
+        except Exception as e:
+            self.logger.error(f"Failed to initialize database: {e}")
+            self.data_loader = None
         
         # Threat intelligence sources
         self.threat_intel_sources = {
@@ -43,9 +55,6 @@ class ThreatDetector:
             'medium': 0.6,
             'high': 0.8
         }
-        
-        logging.basicConfig(level=logging.INFO)
-        self.logger = logging.getLogger(__name__)
     
     def analyze_url_comprehensive(self, url: str) -> Dict[str, Any]:
         """
@@ -147,6 +156,14 @@ class ThreatDetector:
             
             # Cache the result
             self.analysis_cache[url_hash] = analysis_result.copy()
+            
+            # Save to database
+            if self.data_loader:
+                try:
+                    db_id = self.data_loader.save_analysis_result(analysis_result)
+                    analysis_result['db_id'] = db_id
+                except Exception as e:
+                    self.logger.error(f"Failed to save analysis result to database: {e}")
             
             self.logger.info(f"Analysis completed for {url} in {analysis_duration:.2f}s - Risk: {analysis_result['risk_level']}")
             
@@ -358,7 +375,7 @@ class ThreatDetector:
         if ml_predictions:
             # Higher confidence if models agree
             scores = list(ml_predictions.values())
-            score_variance = np.var(scores) if len(scores) > 1 else 0
+            score_variance = float(np.var(scores)) if len(scores) > 1 else 0.0
             ml_confidence = max(0.3, 1.0 - score_variance)
             confidence_factors.append(ml_confidence)
         
@@ -367,7 +384,7 @@ class ThreatDetector:
         check_confidence = successful_checks / len(security_checks) if security_checks else 0.5
         confidence_factors.append(check_confidence)
         
-        return np.mean(confidence_factors) if confidence_factors else 0.5
+        return float(np.mean(confidence_factors)) if confidence_factors else 0.5
     
     def _format_features_for_display(self, features: Dict[str, Any]) -> Dict[str, float]:
         """

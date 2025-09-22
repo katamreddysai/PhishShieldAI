@@ -159,23 +159,35 @@ class NLPAnalyzer:
         """Analyze sentiment of the text"""
         sentiment_results = {}
         
-        # TextBlob sentiment
-        blob = TextBlob(text)
-        sentiment_results['polarity'] = blob.sentiment.polarity
-        sentiment_results['subjectivity'] = blob.sentiment.subjectivity
-        
-        # VADER sentiment (if available)
-        if self.sentiment_analyzer:
-            vader_scores = self.sentiment_analyzer.polarity_scores(text)
-            sentiment_results.update(vader_scores)
-        else:
-            # Fallback sentiment scores
-            sentiment_results.update({
-                'neg': abs(min(blob.sentiment.polarity, 0)),
-                'neu': 1 - abs(blob.sentiment.polarity),
-                'pos': max(blob.sentiment.polarity, 0),
-                'compound': blob.sentiment.polarity
-            })
+        try:
+            # TextBlob sentiment
+            blob = TextBlob(text)
+            sentiment_results['polarity'] = float(blob.sentiment.polarity)
+            sentiment_results['subjectivity'] = float(blob.sentiment.subjectivity)
+            
+            # VADER sentiment (if available)
+            if self.sentiment_analyzer:
+                vader_scores = self.sentiment_analyzer.polarity_scores(text)
+                sentiment_results.update(vader_scores)
+            else:
+                # Fallback sentiment scores
+                polarity = float(blob.sentiment.polarity)
+                sentiment_results.update({
+                    'neg': abs(min(polarity, 0)),
+                    'neu': 1 - abs(polarity),
+                    'pos': max(polarity, 0),
+                    'compound': polarity
+                })
+        except Exception as e:
+            # Fallback to neutral sentiment
+            sentiment_results = {
+                'polarity': 0.0,
+                'subjectivity': 0.0,
+                'neg': 0.0,
+                'neu': 1.0,
+                'pos': 0.0,
+                'compound': 0.0
+            }
         
         return sentiment_results
     
@@ -186,10 +198,17 @@ class NLPAnalyzer:
         if self.nlp:
             doc = self.nlp(text)
             for ent in doc.ents:
+                try:
+                    description = ent.label_
+                    if hasattr(spacy, 'explain'):
+                        description = spacy.explain(ent.label_) or ent.label_
+                except:
+                    description = ent.label_
+                
                 entities.append({
                     'text': ent.text,
                     'label': ent.label_,
-                    'description': spacy.explain(ent.label_) or ent.label_
+                    'description': description
                 })
         else:
             # Fallback: simple pattern matching for common entities
